@@ -1,0 +1,13 @@
+# Core
+pydantic-ai>=0.0.15
+pydantic>=2.0.0
+python-dotenv>=1.0.0
+
+# UI
+streamlit>=1.28.0
+
+# Async
+nest-asyncio>=1.5.0
+
+# API - GROQ (cheaper than OpenAI, 100x cost reduction)
+groq>=0.4.1
