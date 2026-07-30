@@ -1,23 +1,22 @@
 """
-Production-ready tools.
+Production Agent implementation with OS `ripgrep` (`rg`) acceleration.
 
-Same three-tool interface as `utils/tools.py`, but with production constraints:
-bounded outputs, path validation, tool-call logging, and agent-readable errors.
-
-More info: https://github.com/BurntSushi/ripgrep
+Enforces bounded line limits, path sandboxing, tool-call logging, and structured citations.
 """
 
+import os
 import logging
 import platform
 import shutil
 import subprocess
 import time
 from pathlib import Path
-
+from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, UsageLimits
 import nest_asyncio
 
+load_dotenv()
 nest_asyncio.apply()
 
 NOTES_DIR = (Path(__file__).parent / "notes").resolve()
@@ -29,9 +28,8 @@ logger = logging.getLogger(__name__)
 
 
 # --------------------------------------------------------------
-# Step 1: Environment helpers
+# Environment & Path Validation Helpers
 # --------------------------------------------------------------
-
 
 def _ripgrep_install_hint() -> str:
     """Return the most relevant ripgrep install command for this OS."""
@@ -40,18 +38,11 @@ def _ripgrep_install_hint() -> str:
         return "Install with `brew install ripgrep`."
     if system == "Windows":
         return "Install with `winget install BurntSushi.ripgrep.MSVC`, `choco install ripgrep`, or `scoop install ripgrep`."
-    return (
-        "Install with your package manager, for example `sudo apt-get install ripgrep`."
-    )
-
-
-# --------------------------------------------------------------
-# Step 2: Path validation helper
-# --------------------------------------------------------------
+    return "Install with your package manager, for example `sudo apt-get install ripgrep`."
 
 
 def _safe_path(path: str) -> Path | None:
-    """Resolve a user-supplied path against NOTES_DIR."""
+    """Resolve a user-supplied path against NOTES_DIR safely."""
     target = (NOTES_DIR / path).resolve()
     if not target.is_relative_to(NOTES_DIR):
         return None
@@ -59,17 +50,11 @@ def _safe_path(path: str) -> Path | None:
 
 
 # --------------------------------------------------------------
-# Step 3: grep with ripgrep
+# Ripgrep Search Tool
 # --------------------------------------------------------------
 
-
 def grep(pattern: str, max_results: int = 30, context: int = 0) -> str:
-    """Search markdown notes with ripgrep and return matching `file:line:text` lines.
-
-    Set `context` to include N surrounding lines around each match (rg -C). Recently
-    edited files come first via `--sortr=modified`. `--no-config` ignores any user
-    `~/.ripgreprc` so behavior is identical across machines.
-    """
+    """Search markdown notes with ripgrep and return matching `file:line:text` lines."""
     logger.info(
         "grep(pattern=%r, max_results=%d, context=%d)", pattern, max_results, context
     )
@@ -126,9 +111,8 @@ def grep(pattern: str, max_results: int = 30, context: int = 0) -> str:
 
 
 # --------------------------------------------------------------
-# Step 4: list files safely
+# File Listing Tool
 # --------------------------------------------------------------
-
 
 def list_files(pattern: str = "*.md") -> str:
     """List files in the notes directory using a glob pattern."""
@@ -153,9 +137,8 @@ def list_files(pattern: str = "*.md") -> str:
 
 
 # --------------------------------------------------------------
-# Step 5: read bounded file ranges
+# Bounded File Reading Tool
 # --------------------------------------------------------------
-
 
 def read_file(path: str, offset: int = 1, limit: int = READ_MAX_LINES) -> str:
     """Read a bounded line range from a file relative to the notes root."""
@@ -188,9 +171,8 @@ def read_file(path: str, offset: int = 1, limit: int = READ_MAX_LINES) -> str:
 
 
 # --------------------------------------------------------------
-# Step 6: Structured answer models
+# Pydantic Output Schemas
 # --------------------------------------------------------------
-
 
 class Citation(BaseModel):
     """One source backing a claim in the answer."""
@@ -202,7 +184,7 @@ class Citation(BaseModel):
 
 
 class SearchAnswer(BaseModel):
-    """Structured answer with citations that downstream code can trust."""
+    """Structured answer with citations."""
 
     answer: str = Field(description="The answer in plain English")
     citations: list[Citation] = Field(
@@ -211,13 +193,13 @@ class SearchAnswer(BaseModel):
 
 
 # --------------------------------------------------------------
-# Step 7: Production agent
+# Agent Setup
 # --------------------------------------------------------------
 
+model = os.getenv("AGENT_MODEL", "openai:gpt-4.1-nano")
 
 agent = Agent(
-    # "openai:gpt-5.5",
-    "openai:gpt-4.1-nano",  # faster
+    model,
     tools=[list_files, grep, read_file],
     output_type=SearchAnswer,
     instructions=(
@@ -225,11 +207,6 @@ agent = Agent(
         "Adapt to Error/No matches."
     ),
 )
-
-
-# --------------------------------------------------------------
-# Step 8: Run it with a turn cap
-# --------------------------------------------------------------
 
 
 if __name__ == "__main__":

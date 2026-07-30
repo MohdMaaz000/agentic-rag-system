@@ -4,115 +4,78 @@
 [![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![Framework: Pydantic AI](https://img.shields.io/badge/Framework-Pydantic%20AI-green.svg)](https://ai.pydantic.dev/)
 
-An open-source, production-grade **Agentic Retrieval-Augmented Generation (Agentic RAG)** system built with **Pydantic AI**. Instead of relying on traditional vector embeddings and pre-indexed chunk databases, this system uses an **LLM reasoning loop** to dynamically discover, search, read, and cite live documentation files on demand.
+An open-source, production-ready **Agentic Retrieval-Augmented Generation (Agentic RAG)** system built with **Pydantic AI**. Instead of relying on static vector embeddings and pre-indexed chunk databases, this system uses an **LLM reasoning loop** to dynamically discover, search, read, and cite live documentation files on demand.
+
+For an in-depth deep dive into design decisions, security boundaries, and comparison with traditional vector RAG, see **[Architecture & Security Guide](docs/architecture.md)**.
 
 ---
 
 ## Overview
 
 ### What the Project Does
-The **Agentic RAG System** allows users to ask complex questions over a corpus of engineering notes, runbooks, architecture decisions, and incident logs. The agent dynamically decides *how* to search the filesystem, inspects exact lines of context, evaluates answer sufficiency, and returns structured responses backed by verified source citations.
+The **Agentic RAG System** allows users to query technical knowledge bases, engineering runbooks, architecture decisions, and incident logs. The agent dynamically formulates search queries, inspects exact lines of document context, evaluates information sufficiency, and returns structured responses backed by verified source citations.
 
-### Traditional RAG vs. Agentic RAG: The Paradigm Shift
-Traditional Semantic RAG pre-chunks documents into fixed-size passages, generates vector embeddings, and performs a single-shot cosine-similarity lookup. While efficient for broad semantic queries, vector RAG often fails on:
-- **Exact identifiers & symbols**: Timestamps (e.g., `03:47 UTC`), status codes, model numbers, or function names.
-- **Multi-hop reasoning**: Questions that require connecting facts spread across multiple files.
-- **Index staleness**: Vector databases require continuous re-embedding whenever documents change on disk.
+### Why Agentic RAG?
+Traditional Semantic RAG pre-chunks documents into fixed-size passages and relies on vector cosine-similarity lookups. While effective for broad thematic queries, vector RAG suffers from:
+- **Exact-Match Blindness**: Frequently fails on exact timestamps (`03:47 UTC`), status codes, or configuration parameters.
+- **Index Staleness**: Requires re-chunking and re-embedding every time files change on disk.
+- **Static Retrieval**: Cannot dynamically follow reference links across files.
 
-Modern coding agents (e.g., Cursor, Claude Code, Aider) operate on an **Agentic RAG** pattern: the filesystem is the live source of truth, and the agent uses native search tools (`list_files`, `grep`, `read_file`) to dynamically explore context iteratively.
-
-### Key Capabilities
-- **LLM Reasoning & Tool Calling**: Leverages Pydantic AI agent graph loops for autonomous tool invocation.
-- **Live Search**: Searches raw markdown documents directly without pre-indexing vector databases.
-- **Exact Context Retrieval**: Reads specific, bounded line ranges (`read_file`) around search hits.
-- **Structured Citation Output**: Generates validated Pydantic models containing explicit plain-English answers alongside `file` and `quote` citations.
+Modern AI systems (e.g., Cursor, Claude Code, Aider) operate on **Agentic RAG**: treating the live filesystem as the single source of truth and empowering the LLM with native search and file-reading tools.
 
 ---
 
 ## Key Features
 
-- **Autonomous Agent Retrieval**: ReAct reasoning loop that plans search steps based on observation feedback.
-- **Dynamic Tool Selection**: Chooses between file listing, keyword/regex searching, and line-slice reading.
-- **File Discovery**: Glob-based file listing to discover workspace documentation structure.
-- **Fast Regex & Ripgrep Search**: Native OS `ripgrep` (`rg`) integration with pure-Python regex fallback.
-- **Context-Aware File Reading**: Bounded offset/limit file reading to keep token consumption optimal.
-- **Structured Pydantic Outputs**: Schema-enforced responses (`SearchAnswer`, `Citation`) ensuring machine-readable JSON output.
-- **Citation Verification**: Every claim is linked to specific source files and quotes.
-- **Secure Filesystem Access**: Strict sandboxing preventing path-traversal attacks outside the documentation root.
-- **Interactive Streamlit Web UI**: User-friendly chat interface for document Q&A.
-- **SQLite Persistence**: Stores session message history and user interactions in a local database.
+- 🧠 **Autonomous Agent Retrieval**: ReAct reasoning loop that plans tool execution based on observation feedback.
+- ⚡ **Ripgrep & Pure-Python Fallback**: Fast native `ripgrep` (`rg`) integration with pure-Python regex fallback for serverless cloud environments.
+- 🎯 **Exact Context Reading**: Bounded offset/limit file reading (`read_file`) to keep token consumption optimal.
+- 📄 **Structured Pydantic Outputs**: Schema-enforced responses (`SearchAnswer`, `Citation`) ensuring machine-readable JSON output.
+- 🛡️ **Path Sandboxing**: Strict security boundary checks (`_safe_path`) preventing directory traversal attacks.
+- 💻 **Streamlit Web Portal**: Clean interactive dashboard for document Q&A and history management.
+- 📊 **LLM-as-a-Judge Evaluation**: Automated evaluation harness (`evaluate.py`) for quality and latency benchmarking.
 
 ---
 
-## Architecture
-
-The system follows a closed-loop reasoning architecture where the agent interacts with filesystem tools until sufficient context is gathered to answer the user query.
+## Architecture Overview
 
 ```mermaid
 graph TD
-    User([User / Browser])
-    User --> Streamlit[Streamlit Web UI app.py]
-    Streamlit <--> SQLite[(SQLite: conversations.db)]
+    User([User Query]) --> Streamlit[Streamlit UI app.py]
+    Streamlit <--> SQLite[(SQLite Storage)]
     Streamlit --> Agent[Pydantic AI Agent]
     
-    subgraph Iterative Tool Loop
-        Agent -->|1. Select Tool| ToolDispatcher{Tool Dispatcher}
-        ToolDispatcher -->|list_files| ListTool[File Glob Tool]
-        ToolDispatcher -->|grep| GrepTool[Ripgrep / Python Regex Tool]
-        ToolDispatcher -->|read_file| ReadTool[Bounded File Reader]
+    subgraph Iterative Reasoning Loop
+        Agent -->|1. Reason & Choose Tool| Dispatcher{Tool Dispatcher}
+        Dispatcher -->|list_files| ListTool[File Glob Tool]
+        Dispatcher -->|grep| GrepTool[Ripgrep / Python Regex Tool]
+        Dispatcher -->|read_file| ReadTool[Bounded File Reader]
         
-        ListTool --> Filesystem[(Documentation Notes)]
-        GrepTool --> Filesystem
-        ReadTool --> Filesystem
+        ListTool --> Notes[(notes/ Directory)]
+        GrepTool --> Notes
+        ReadTool --> Notes
         
-        Filesystem -->|Line Matches & Raw Text| Agent
+        Notes -->|Matches & Lines| Agent
     end
     
-    Agent -->|2. Synthesize Structured Output| Schema[SearchAnswer Schema]
-    Schema --> Streamlit
+    Agent -->|2. Validate Schema| SearchAnswer[SearchAnswer Schema]
+    SearchAnswer --> Streamlit
     Streamlit --> User
 ```
 
----
-
-## How It Works
-
-The end-to-end execution lifecycle proceeds through 7 deterministic steps:
-
-1. **User Submits Query**: The user inputs a question (e.g., *"Why does our nightly deploy job run at 03:47 UTC specifically?"*) via the CLI or Streamlit UI.
-2. **Agent Analyzes Request**: The Pydantic AI agent evaluates the query against system instructions and available tool schemas.
-3. **Agent Selects Retrieval Tools**: The LLM decides to call `grep(pattern="03:47|deploy")` to locate references across documentation files.
-4. **Tools Search Documentation**: The `grep` tool executes (using `ripgrep` or regex) over `notes/*.md` and returns file names and line numbers.
-5. **Agent Reads Required Context**: To obtain full surrounding details, the agent issues a `read_file("02-billing-runbook.md", offset=40, limit=20)` request.
-6. **LLM Generates Final Answer**: Armed with exact context, the LLM constructs the answer adhering to the structured `SearchAnswer` Pydantic model.
-7. **Response with Citations Displayed**: The answer and verified citations are rendered in the Streamlit UI or printed to stdout.
-
----
-
-## Traditional RAG vs. Agentic RAG
-
-| Dimension | Traditional Semantic RAG | Agentic RAG (This Repository) |
-| :--- | :--- | :--- |
-| **Retrieval Engine** | Vector Embeddings + Cosine Similarity | LLM Tool Calling (`grep`, `list_files`, `read_file`) |
-| **Storage Layer** | External Vector DB (Pinecone, Chroma, Qdrant) | Live Filesystem (`notes/` directory) |
-| **Retrieval Strategy** | Single-shot Top-K chunk retrieval | Iterative multi-turn exploration loop |
-| **Exact Symbol Accuracy** | Weak (embeddings blur specific numbers/code symbols) | High (Regex & ripgrep match exact strings) |
-| **Multi-hop Reasoning** | Struggles without complex multi-query pipelines | Natural (Agent follows reference trails across files) |
-| **Index Freshness** | Snapshot index (requires re-embedding on edit) | Always live (searches current file state on disk) |
-| **Token Cost & Latency** | Low cost (< 2s) | Higher token cost (5 - 15s due to multi-turn loop) |
+*For detailed architectural explanations and retrieval lifecycle diagrams, see **[docs/architecture.md](docs/architecture.md)**.*
 
 ---
 
 ## Technology Stack
 
-- **Core Language**: Python 3.12+
+- **Language**: Python 3.12+
 - **Agent Framework**: [Pydantic AI](https://ai.pydantic.dev/) (`pydantic-ai`)
-- **Data Validation & Schemas**: [Pydantic v2](https://docs.pydantic.dev/)
-- **LLM Integrations**: OpenAI models (`gpt-4.1-nano`, `gpt-4o`) & Groq API (`llama-3.3-70b-versatile`)
-- **Search Execution**: `ripgrep` (`rg` CLI binary) with fallback to Python standard library `re` regex engine
-- **Web Interface**: [Streamlit](https://streamlit.io/)
-- **Database & State**: SQLite (`sqlite3`) for persistent conversation history
-- **Async Runtime**: `nest_asyncio`
+- **Data Validation**: [Pydantic v2](https://docs.pydantic.dev/)
+- **LLM Provider**: OpenAI (`gpt-4.1-nano`, `gpt-4o`) & Groq API (`llama-3.3-70b-versatile`)
+- **Search Execution**: `ripgrep` (`rg` CLI) & Python `re` regex engine
+- **UI Framework**: [Streamlit](https://streamlit.io/)
+- **State & Persistence**: SQLite (`sqlite3`)
 
 ---
 
@@ -120,44 +83,38 @@ The end-to-end execution lifecycle proceeds through 7 deterministic steps:
 
 ```
 Agentic_Rag/
-├── notes/                        # Corpus of internal markdown documentation
+├── docs/                         # In-depth architectural & security documentation
+│   └── architecture.md           # Core architecture & security specification
+├── examples/                     # Step-by-step tutorial & demo scripts
+│   ├── build_tools.py            # Primitive tool construction
+│   ├── import_tools.py           # Tool integration testing
+│   ├── basic_agent.py            # Basic Pydantic AI agent demo
+│   ├── streaming_agent.py        # Real-time event streaming demo
+│   └── structured_agent.py       # Pydantic schema validation demo
+├── notes/                        # Corpus of engineering documentation
 │   ├── 01-engineering-handbook.md
 │   ├── 02-billing-runbook.md
 │   ├── 03-incident-2024-q3.md
 │   ├── 04-architecture-decisions.md
-│   ├── 05-onboarding-guide.md
-│   ├── 06-customer-support-playbook.md
-│   ├── 07-data-pipeline-docs.md
-│   └── 08-security-policies.md
-├── utils/                        # Reusable agent utilities
-│   ├── tools.py                  # Core search & read tool implementations
-│   └── streaming.py              # Live event formatting helpers
-├── docs/                         # Conceptual guides & design comparisons
-│   ├── agentic-rag-vs-semantic-rag.md
-│   └── python-patterns.md
-├── app.py                        # Streamlit web application & SQLite session store
-├── 1-build-tools.py              # Tutorial 1: Building primitive search functions
-├── 2-import-tools.py             # Tutorial 2: Testing search tool execution
-├── 3-basic-agent.py              # Tutorial 3: Minimal Pydantic AI agent implementation
-├── 4-streaming-steps.py          # Tutorial 4: Live step-by-step tool execution streaming
-├── 5-structured-output.py        # Tutorial 5: Enforcing Pydantic schemas & citations
-├── 6-production.py               # Production agent with OS ripgrep acceleration
-├── 6-production-no-ripgrep.py    # Production agent with pure Python fallback
-├── evaluate.py                   # Automated LLM-as-a-Judge benchmark suite
+│   └── ...
+├── utils/                        # Core search tools & streaming formatting
+│   ├── tools.py                  # Canonical search tool definitions
+│   └── streaming.py              # Event formatting helpers
+├── app.py                        # Streamlit web interface & SQLite persistence
+├── production_agent.py           # Production agent with OS ripgrep acceleration
+├── production_agent_no_ripgrep.py # Production agent with pure Python fallback
+├── tools_pure_python.py          # Pure Python search implementation
+├── evaluate.py                   # LLM-as-a-Judge benchmark suite
 ├── .env.example                  # Environment configuration template
 ├── .gitignore                    # Comprehensive git exclusions file
-├── CONTRIBUTING.md               # Contribution guidelines
-├── LICENSE                       # MIT Open Source License
-└── requirements.txt              # Project Python dependencies
+├── CONTRIBUTING.md               # Open-source contribution guidelines
+├── LICENSE                       # MIT License
+└── requirements.txt              # Dependency specifications
 ```
 
 ---
 
-## Installation
-
-### Prerequisites
-- Python 3.12 or higher
-- Optional: `ripgrep` CLI binary ([Install Guide](https://github.com/BurntSushi/ripgrep#installation))
+## Installation & Setup
 
 ### 1. Clone the Repository
 ```bash
@@ -165,13 +122,13 @@ git clone https://github.com/your-username/agentic-rag-system.git
 cd agentic-rag-system
 ```
 
-### 2. Create and Activate a Virtual Environment
+### 2. Set Up Virtual Environment
 ```bash
-# On macOS/Linux:
+# macOS / Linux:
 python3 -m venv .venv
 source .venv/bin/activate
 
-# On Windows:
+# Windows:
 python -m venv .venv
 .venv\Scripts\activate
 ```
@@ -182,7 +139,7 @@ pip install -r requirements.txt
 ```
 
 ### 4. Configure Environment Variables
-Copy `.env.example` to `.env` and set your API keys:
+Copy `.env.example` to `.env` and supply your API key:
 ```bash
 cp .env.example .env
 ```
@@ -197,88 +154,89 @@ AGENT_MODEL=openai:gpt-4.1-nano
 
 ## Running the Project
 
-### Basic Agent Script
-Run a simple agent query against the documentation:
-```bash
-python 3-basic-agent.py
-```
-
-### Live Step Streaming
-Watch the agent's intermediate tool calls in real time:
-```bash
-python 4-streaming-steps.py
-```
-
-### Production Agent Run
-Execute the production agent with `ripgrep` acceleration and citation validation:
-```bash
-python 6-production.py
-```
-
-### Streamlit Web Application
-Launch the interactive web portal:
+### Interactive Web Dashboard (Streamlit)
+Launch the web interface:
 ```bash
 streamlit run app.py
 ```
-Open your browser at `http://localhost:8501`.
+Open `http://localhost:8501` in your browser.
 
-### Run Automated Evaluation Suite
-Benchmark retrieval accuracy and latency across test cases:
+### Production Agent CLI
+Run the production agent directly:
+```bash
+# With OS ripgrep acceleration:
+python production_agent.py
+
+# Portable pure-Python mode:
+python production_agent_no_ripgrep.py
+```
+
+### Running Tutorial & Step-by-Step Examples
+Explore step-by-step agent capabilities:
+```bash
+# Basic agent execution:
+python examples/basic_agent.py
+
+# Live event streaming:
+python examples/streaming_agent.py
+
+# Schema-enforced structured output:
+python examples/structured_agent.py
+```
+
+### Running Automated Evaluation Suite
+Benchmark accuracy and latency across test cases:
 ```bash
 python evaluate.py
 ```
 
 ---
 
-## Security Features
+## Security Design
 
-- **Path Traversal Prevention**: Custom `_safe_path()` helper resolves relative paths and enforces strict containment within `notes/` using `Path.is_relative_to()`. Rejects malicious inputs like `../../etc/passwd`.
-- **Safe File Resolution**: Validates path existence, ensures target is a file (not directory or symlink), and enforces UTF-8 encoding.
-- **Bounded File Reading**: `read_file()` enforces max limit constraints (`READ_MAX_LINES = 200`) and offset limits to prevent memory overflow or token exhaustion attacks.
-- **Controlled Tool Scope**: Tools only have read-only access to specified documentation directories.
+- **Path Traversal Sandboxing**: All file paths are sanitized via `_safe_path()` using `Path.resolve()` and `Path.is_relative_to(NOTES_DIR)` to prevent unauthorized directory traversal.
+- **Bounded Line Fetching**: Line reads are capped (`READ_MAX_LINES = 200`) to prevent context window overflow or memory spikes.
+- **Read-Only Scope**: Tools are strictly restricted to reading markdown files inside the designated documentation root.
 
 ---
 
-## Evaluation
+## Evaluation Benchmark
 
-The project includes an evaluation framework ([`evaluate.py`](file:///f:/r_projects/Agentic_Rag/evaluate.py)) to test agent performance:
+The project includes an automated evaluation harness ([`evaluate.py`](file:///f:/r_projects/Agentic_Rag/evaluate.py)) that measures answer correctness and latency over standard test cases:
 
-- **Retrieval Accuracy**: Measures keyword and context precision against benchmark ground-truth expectations.
-- **Response Quality**: Verifies structured Pydantic citation generation for every answer.
-- **Latency Benchmarking**: Tracks per-query execution latency in milliseconds and saves results to `EVAL_RESULTS.json`.
-
-Run evaluations with:
 ```bash
 python evaluate.py
 ```
 
----
-
-## Limitations
-
-- **Higher Token Consumption**: Iterative agent loops perform multiple LLM calls per query, consuming 3x–10x more tokens than single-shot RAG.
-- **Keyword Dependency**: Pure regex/ripgrep retrieval can miss matches if query phrasing differs significantly from document wording (unless query expansion is used).
-- **Session Memory Scope**: Streamlit interface currently executes queries independently per request; persistent multi-turn history is logged to SQLite but requires explicit message history passing for conversational memory.
-- **API Key Required**: Requires an active API key from OpenAI or Groq.
+Results are saved to `EVAL_RESULTS.json` for continuous regression testing.
 
 ---
 
-## Future Improvements
+## Limitations & Future Enhancements
 
-- [ ] **Hybrid Retrieval**: Combine `ripgrep` keyword matching with lightweight vector retrieval (LanceDB/DuckDB FTS).
-- [ ] **Conversational Memory**: Pass Pydantic AI `message_history` in Streamlit for seamless multi-turn follow-up queries.
-- [ ] **Real-time UI Streaming**: Connect `agent.iter()` to Streamlit UI to render live tool steps in collapsible expanders.
-- [ ] **Query Expansion**: Implement automated LLM query expansion to generate regex variants for technical synonyms.
-- [ ] **Docker Containerization**: Add a `Dockerfile` and `docker-compose.yml` for simplified deployment.
+### Limitations
+- **Token Overhead**: Multi-turn tool calling consumes 3x–10x more tokens than single-shot RAG.
+- **Exact Keyword Dependency**: Regex searching can miss conceptual matches if the document uses different terminology (mitigated by query expansion).
+
+### Roadmap Improvements
+- [ ] **Hybrid Vector + Keyword Search**: Combine LanceDB / DuckDB FTS with `grep` for unified semantic and keyword matching.
+- [ ] **Conversational Multi-Turn State**: Pass Pydantic AI `message_history` across web chat sessions.
+- [ ] **Async Tool Parallelization**: Concurrently read multiple files when requested by the agent.
 
 ---
 
 ## Demo
 
-*(Add screenshots or GIF demonstration of the Streamlit Web Application here)*
+*(Insert screenshots or GIF demonstration of the Streamlit Web Application here)*
+
+---
+
+## Contributing
+
+Contributions are welcome! Please review [CONTRIBUTING.md](CONTRIBUTING.md) for details on code style, safety checks, and pull request workflows.
 
 ---
 
 ## License
 
-This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.

@@ -1,29 +1,28 @@
 """
 Streaming the agent's intermediate steps with agent.iter().
-This is where 'agentic' becomes visible. Every grep, every read, printed live.
-
-If you've ever watched Claude Code work, this is the same loop.
-
-More info: https://ai.pydantic.dev/agents/#iterating-over-an-agents-graph
+Print each tool call and observation in real time as the agent reasons.
 """
 
+import os
+import sys
 import asyncio
-
+from pathlib import Path
+from dotenv import load_dotenv
 import nest_asyncio
 from pydantic_ai import Agent
 from pydantic_ai.messages import FunctionToolCallEvent, FunctionToolResultEvent
 
+# Add project root to sys.path
+sys.path.append(str(Path(__file__).parent.parent))
+
 from utils.tools import grep, list_files, read_file
 from utils.streaming import format_tool_result
-
-import os
-from dotenv import load_dotenv
 
 load_dotenv()
 nest_asyncio.apply()
 
 # --------------------------------------------------------------
-# Step 1: Same agent as before
+# Step 1: Define the agent
 # --------------------------------------------------------------
 
 model = os.getenv("AGENT_MODEL", "openai:gpt-4.1-nano")
@@ -39,9 +38,8 @@ agent = Agent(
 
 
 # --------------------------------------------------------------
-# Step 2: Iterate over the agent's graph and print each tool call
+# Step 2: Iterate over the agent's graph and stream events
 # --------------------------------------------------------------
-
 
 async def run_with_visible_steps(question: str, debug: bool = False) -> str:
     print(f"\nQ: {question}\n")
@@ -66,7 +64,7 @@ async def run_with_visible_steps(question: str, debug: bool = False) -> str:
 
 
 # --------------------------------------------------------------
-# Step 3: Run it
+# Step 3: Run execution
 # --------------------------------------------------------------
 
 if __name__ == "__main__":

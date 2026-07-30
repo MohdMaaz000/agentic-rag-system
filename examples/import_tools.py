@@ -1,11 +1,14 @@
 """
-Import the finished tools and show what each one returns.
+Import the search tools and test execution.
 
-The implementations live in utils/tools.py. In the next file, we'll hand these
-same three functions to an LLM as tools.
-
-More info: https://docs.python.org/3/library/pathlib.html
+Demonstrates importing list_files, grep, and read_file from utils/tools.py.
 """
+
+import sys
+from pathlib import Path
+
+# Add project root to sys.path
+sys.path.append(str(Path(__file__).parent.parent))
 
 from utils.tools import grep, list_files, read_file
 
@@ -28,7 +31,7 @@ for hit in grep("connection pool"):
 
 
 # --------------------------------------------------------------
-# Tool 3: read_file. Pull the full body of one file.
+# Tool 3: read_file. Pull the body of one file.
 # --------------------------------------------------------------
 
 print("\nFirst 200 chars of 04-architecture-decisions.md:")

@@ -11,13 +11,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Import agent
-from importlib.util import spec_from_file_location, module_from_spec
-spec = spec_from_file_location("production_no_rg", Path("6-production-no-ripgrep.py"))
-production_no_rg = module_from_spec(spec)
-spec.loader.exec_module(production_no_rg)
-
-agent = production_no_rg.agent
-UsageLimits = production_no_rg.UsageLimits
+from production_agent_no_ripgrep import agent
+from pydantic_ai import UsageLimits
 
 logger = logging.getLogger(__name__)
 

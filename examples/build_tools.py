@@ -1,22 +1,18 @@
 """
 Build the three search tools step by step.
 
-Run this file line by line to see how list_files, grep, and read_file work
-before the finished versions move into utils/tools.py.
-
-More info: https://docs.python.org/3/library/pathlib.html
+Run this script to inspect how list_files, grep, and read_file operate
+over the local notes directory.
 """
 
 import re
 from pathlib import Path
 
-NOTES_DIR = (Path(__file__).parent / "notes").resolve()
-
+NOTES_DIR = (Path(__file__).parent.parent / "notes").resolve()
 
 # --------------------------------------------------------------
 # Step 1: list_files
 # --------------------------------------------------------------
-
 
 print("\n1. Start from the notes directory:")
 print(NOTES_DIR)
@@ -42,7 +38,6 @@ print(list_files())
 # --------------------------------------------------------------
 # Step 2: grep
 # --------------------------------------------------------------
-
 
 print("\n1. Compile a case-insensitive regex:")
 pattern = "connection pool"
@@ -95,7 +90,6 @@ print(grep("connection pool"))
 # --------------------------------------------------------------
 # Step 3: read_file
 # --------------------------------------------------------------
-
 
 print("\n1. Resolve the requested path:")
 requested = "04-architecture-decisions.md"

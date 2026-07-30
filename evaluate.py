@@ -8,12 +8,8 @@ from importlib.util import spec_from_file_location, module_from_spec
 logging.basicConfig(level=logging.INFO)
 
 # Import agent
-spec = spec_from_file_location("production_no_rg", Path("6-production-no-ripgrep.py"))
-production = module_from_spec(spec)
-spec.loader.exec_module(production)
-
-agent = production.agent
-UsageLimits = production.UsageLimits
+from production_agent_no_ripgrep import agent
+from pydantic_ai import UsageLimits
 
 TEST_CASES = [
     {"query": "What tech stack do we use for the backend?", "expected": "Python 3.12, FastAPI, PostgreSQL"},

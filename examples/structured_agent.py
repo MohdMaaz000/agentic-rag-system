@@ -1,26 +1,27 @@
 """
-Structured output: the agent must return a SearchAnswer with citations,
-not free-text. Downstream code can rely on the schema. No parsing prose.
-
-More info: https://ai.pydantic.dev/output/
+Structured output: enforcing a SearchAnswer Pydantic schema with citations.
+Downstream code receives typed JSON output rather than unstructured text prose.
 """
 
+import os
+import sys
+from pathlib import Path
+from dotenv import load_dotenv
+import nest_asyncio
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
-import nest_asyncio
+
+# Add project root to sys.path
+sys.path.append(str(Path(__file__).parent.parent))
 
 from utils.tools import grep, list_files, read_file
-
-import os
-from dotenv import load_dotenv
 
 load_dotenv()
 nest_asyncio.apply()
 
 # --------------------------------------------------------------
-# Step 1: Define the answer schema
+# Step 1: Define answer schema
 # --------------------------------------------------------------
-
 
 class Citation(BaseModel):
     """One source backing a claim in the answer."""
@@ -44,7 +45,7 @@ class SearchAnswer(BaseModel):
 
 
 # --------------------------------------------------------------
-# Step 2: Wire output_type into the agent
+# Step 2: Wire output_type into agent
 # --------------------------------------------------------------
 
 model = os.getenv("AGENT_MODEL", "openai:gpt-4.1-nano")
@@ -61,7 +62,7 @@ agent = Agent(
 
 
 # --------------------------------------------------------------
-# Step 3: Run it and pretty-print the structured result
+# Step 3: Run execution and display structured response
 # --------------------------------------------------------------
 
 if __name__ == "__main__":
